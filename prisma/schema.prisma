@@ -1,0 +1,164 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Workspace {
+  id        String   @id @default(uuid())
+  name      String
+  description String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  boards    Board[]
+  members   WorkspaceMember[]
+
+  @@map("workspaces")
+}
+
+model Board {
+  id          String    @id @default(uuid())
+  name        String
+  description String?
+  workspaceId String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tasks       Task[]
+  columns     Column[]
+
+  @@map("boards")
+}
+
+model Column {
+  id        String   @id @default(uuid())
+  name      String   // Ví dụ: To Do, In Progress, Done
+  order     Int      // Thứ tự cột
+  boardId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  tasks     Task[]
+
+  @@map("columns")
+}
+
+model Task {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  status      String   // "TODO", "IN_PROGRESS", "DONE"
+  priority    String?  // "LOW", "MEDIUM", "HIGH"
+  dueDate     DateTime?
+  boardId     String
+  columnId    String?
+  createdBy   String   // userId người tạo
+  assignedTo  String?  // userId người được assign
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  board       Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  column      Column?  @relation(fields: [columnId], references: [id])
+  creator     User     @relation("CreatedTasks", fields: [createdBy], references: [id])
+  assignee    User?    @relation("AssignedTasks", fields: [assignedTo], references: [id])
+
+  subtasks    Subtask[]
+  comments    Comment[]
+  attachments Attachment[]
+  labels      Label[]
+
+  @@map("tasks")
+}
+
+model Subtask {
+  id        String   @id @default(uuid())
+  title     String
+  isDone    Boolean  @default(false)
+  taskId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("subtasks")
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  content   String
+  taskId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@map("comments")
+}
+
+model Attachment {
+  id        String   @id @default(uuid())
+  url       String
+  filename  String
+  taskId    String
+  uploadedBy String
+  createdAt DateTime @default(now())
+
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [uploadedBy], references: [id])
+
+  @@map("attachments")
+}
+
+model Label {
+  id        String   @id @default(uuid())
+  name      String
+  color     String?
+  tasks     Task[]
+
+  @@map("labels")
+}
+
+model WorkspaceMember {
+  id          String   @id @default(uuid())
+  workspaceId String
+  userId      String
+  role        String   @default("MEMBER") // OWNER, ADMIN, MEMBER
+  joinedAt    DateTime @default(now())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id])
+
+  @@unique([workspaceId, userId])
+  @@map("workspace_members")
+}
+
+model User {
+  id             String            @id @default(uuid())
+  email          String            @unique
+  password       String?
+  name           String?
+  role           Role              @default(USER)
+  refreshToken   String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  createdTasks   Task[]            @relation("CreatedTasks")
+  assignedTasks  Task[]            @relation("AssignedTasks")
+  comments       Comment[]
+  attachments    Attachment[]
+  workspaces     WorkspaceMember[]
+
+  @@map("users")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
